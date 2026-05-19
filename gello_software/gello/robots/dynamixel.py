@@ -19,6 +19,8 @@ class DynamixelRobot(Robot):
         gripper_config: Optional[Tuple[int, float, float]] = None,
         start_joints: Optional[np.ndarray] = None,
     ):
+        import os
+        import time
         from gello.dynamixel.driver import (
             DynamixelDriver,
             DynamixelDriverProtocol,
@@ -71,7 +73,33 @@ class DynamixelRobot(Robot):
 
         if real:
             self._driver = DynamixelDriver(joint_ids, port=port, baudrate=baudrate)
-            self._driver.set_torque_mode(False)
+            # Best-effort: disable torque so the leader is backdrivable.
+            # This write can transiently fail (power-up timing, USB-serial contention, bus noise).
+            # - Retry a few times
+            # - Allow skipping via env var for debugging
+            if os.environ.get("GELLO_SKIP_TORQUE_DISABLE", "").strip() in ("1", "true", "True", "YES", "yes"):
+                print("[gello] WARN: GELLO_SKIP_TORQUE_DISABLE is set; not disabling torque on startup.")
+            else:
+                last_err: Optional[Exception] = None
+                for attempt in range(1, 4):
+                    try:
+                        self._driver.set_torque_mode(False)
+                        last_err = None
+                        break
+                    except Exception as e:
+                        last_err = e
+                        print(
+                            f"[gello] WARN: failed to disable Dynamixel torque (attempt {attempt}/3) "
+                            f"on port {port}: {e}"
+                        )
+                        time.sleep(0.5 * attempt)
+                if last_err is not None:
+                    print(
+                        "[gello] WARN: continuing despite torque disable failure. "
+                        "This usually indicates power/USB/RS485 issues or a wrong Dynamixel ID. "
+                        "Try: unplug/replug GELLO USB, check external power, avoid USB hubs, and ensure no other "
+                        "process is using the serial port."
+                    )
         else:
             self._driver = FakeDynamixelDriver(joint_ids)
         self._torque_on = False

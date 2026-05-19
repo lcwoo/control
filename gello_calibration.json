@@ -1,15 +1,15 @@
 {
   "/dev/serial/by-id/usb-FTDI_USB__-__Serial_Converter_FTA2U0WN-if00-port0": {
     "joint_offsets": [
-      4.796409807116118,
-      7.938022455141814,
-      7.75941318142128,
-      -4.9769276985787165,
-      6.334139016754199,
-      1.6490345478418593,
+      1.5596935361675879,
+      8.132829432134443,
+      1.8980563784468663,
+      1.6728979711825769,
+      6.369444893570638,
+      1.3161607168706748,
       0.0
     ],
     "note": "Fixed calibration offsets for GELLO leader. Capture with robot at observe + leader at home.",
-    "saved_at_unix_s": 1774866984.4267051
+    "saved_at_unix_s": 1777956879.4719663
   }
 }

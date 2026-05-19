@@ -48,3 +48,7 @@ octo/
 # ignore nested local envs
 gello_software/.venv/
 data/
+
+demo/
+demo_openvla/
+*.mp4

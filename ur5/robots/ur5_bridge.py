@@ -69,6 +69,15 @@ class UR5RTDEBridge(Node):
         # moveL parameters (Cartesian space)
         self.speed_l = float(self.declare_parameter("speed_l", 0.10).value)   # m/s
         self.accel_l = float(self.declare_parameter("accel_l", 0.25).value)   # m/s²
+        self.tcp_rel_rotation_frame = str(
+            self.declare_parameter("tcp_rel_rotation_frame", "base").value
+        ).strip().lower()
+        if self.tcp_rel_rotation_frame not in {"base", "tool"}:
+            self.get_logger().warn(
+                "Invalid tcp_rel_rotation_frame="
+                f"{self.tcp_rel_rotation_frame!r}; using 'base'."
+            )
+            self.tcp_rel_rotation_frame = "base"
 
         # moveJ parameters (joint space)
         self.speed_j = float(self.declare_parameter("speed_j", 1.0).value)    # rad/s
@@ -113,8 +122,41 @@ class UR5RTDEBridge(Node):
         # ==================================================================
 
         import rtde_control, rtde_receive, rtde_io
-        self.rtde_c = rtde_control.RTDEControlInterface(self.robot_ip)
+
         self.rtde_r = rtde_receive.RTDEReceiveInterface(self.robot_ip)
+        robot_mode = int(self.rtde_r.getRobotMode())
+        mode_names = {
+            -1: "NO_CONTROLLER",
+            0: "DISCONNECTED",
+            1: "CONFIRM_SAFETY",
+            2: "BOOTING",
+            3: "POWER_OFF",
+            4: "POWER_ON",
+            5: "IDLE",
+            6: "BACKDRIVE",
+            7: "RUNNING",
+        }
+        mode_label = mode_names.get(robot_mode, str(robot_mode))
+        if robot_mode == 3:
+            raise RuntimeError(
+                f"UR5 at {self.robot_ip} is POWER_OFF (robot_mode=3). "
+                "Power on the arm on the teach pendant, release brakes, then start ur5_bridge again."
+            )
+        if robot_mode not in {5, 7}:
+            raise RuntimeError(
+                f"UR5 at {self.robot_ip} is not ready for external control "
+                f"(robot_mode={robot_mode} {mode_label}). "
+                "Use Remote mode with no other program holding RTDE control, then retry."
+            )
+
+        try:
+            self.rtde_c = rtde_control.RTDEControlInterface(self.robot_ip)
+        except RuntimeError as exc:
+            raise RuntimeError(
+                f"Failed to start RTDE control on {self.robot_ip} "
+                f"(robot_mode={robot_mode} {mode_label}): {exc}. "
+                "Stop any running PolyScope program, enable External Control / Remote, then retry."
+            ) from exc
         self.rtde_io = None
         self.robotiq_gripper = None
 
@@ -151,7 +193,9 @@ class UR5RTDEBridge(Node):
         self.pub_tcp_pose = self.create_publisher(PoseStamped, "/ur5/tcp_pose", 10)
         # Joint state (used by teleop adapters to avoid opening an extra RTDEReceive connection)
         self.pub_joint_state = self.create_publisher(JointState, "/ur5/joint_state", 10)
+        self.pub_gripper_state = self.create_publisher(Float64, "/ur5/gripper_state", 10)
         self.pub_status = self.create_publisher(String, "/ur5/status", 10)
+        self._last_gripper_cmd: float = 0.0
 
         # ==================================================================
         # Subscribers — Cartesian commands (moveL)
@@ -228,14 +272,15 @@ class UR5RTDEBridge(Node):
         self.get_logger().info(
             f"UR5 RTDE bridge connected to {self.robot_ip}. "
             f"moveL: speed={self.speed_l}, accel={self.accel_l} | "
-            f"moveJ: speed={self.speed_j}, accel={self.accel_j}"
+            f"moveJ: speed={self.speed_j}, accel={self.accel_j} | "
+            f"tcp_rel_rotation_frame={self.tcp_rel_rotation_frame}"
         )
         self.get_logger().info(
             "Subscribing: /ur5/goal_tcp_pose, /ur5/goal_tcp_pose_r, "
             "/ur5/goal_joint, /ur5/goal_joint_r, /ur5/servo_joint, /ur5/gripper_cmd"
         )
         self.get_logger().info("Cmd topic: /ur5/cmd (where / list / save / go)")
-        self.get_logger().info("Publishing: /ur5/tcp_pose, /ur5/joint_state, /ur5/status")
+        self.get_logger().info("Publishing: /ur5/tcp_pose, /ur5/joint_state, /ur5/gripper_state, /ur5/status")
 
     # ======================================================================
     # Initialization helpers
@@ -320,7 +365,7 @@ class UR5RTDEBridge(Node):
     # ======================================================================
 
     def _publish_state(self):
-        """Publish current TCP pose, joint state, and status at a fixed rate."""
+        """Publish current TCP pose, joint state, gripper state, and status at a fixed rate."""
         try:
             pose = self.rtde_r.getActualTCPPose()  # [x, y, z, rx, ry, rz]
             x, y, z, rx, ry, rz = [float(v) for v in pose]
@@ -354,9 +399,28 @@ class UR5RTDEBridge(Node):
             jmsg.position = [float(v) for v in q]
             self.pub_joint_state.publish(jmsg)
 
+            gmsg = Float64()
+            gmsg.data = float(self._get_gripper_state())
+            self.pub_gripper_state.publish(gmsg)
+
             self._publish_status()
         except Exception:
             pass  # Silently skip if the robot connection is temporarily unstable
+
+    def _get_gripper_state(self) -> float:
+        """Return a best-effort normalized gripper state in [0, 1]."""
+        if self.robotiq_gripper is not None:
+            try:
+                pos = float(self.robotiq_gripper.get_current_position())
+                gmin = float(self.robotiq_gripper.get_open_position())
+                gmax = float(self.robotiq_gripper.get_closed_position())
+                if gmax > gmin:
+                    return float(np.clip((pos - gmin) / (gmax - gmin), 0.0, 1.0))
+            except Exception:
+                pass
+
+        # Fallback for binary IO-driven setups: keep a coarse open/closed estimate.
+        return 1.0 if self._last_gripper_cmd > self.gripper_mid else 0.0
 
     # ======================================================================
     # Motion execution (thread-safe, non-blocking)
@@ -492,6 +556,7 @@ class UR5RTDEBridge(Node):
         # Apply inversion if hardware polarity is opposite to the policy convention
         if self.invert_gripper:
             v = 1.0 - v
+        self._last_gripper_cmd = v
 
         # Determine open/close for the RTDE IO binary interface
         is_open = v > self.gripper_mid
@@ -711,7 +776,8 @@ class UR5RTDEBridge(Node):
           1. Convert the delta quaternion to a rotation matrix R_delta.
           2. Multiply on the left for a base-frame relative rotation:
              R_target = R_delta @ R_cur
-             (Use R_cur @ R_delta instead for tool-frame rotation.)
+             or on the right for a tool/current-EEF-frame relative rotation:
+             R_target = R_cur @ R_delta
           3. Convert back to a rotation vector and unwrap to avoid 2π jumps.
         """
         # Delta translation (base frame)
@@ -727,6 +793,11 @@ class UR5RTDEBridge(Node):
         else:
             q_delta = q_delta / qn
         R_delta = quat_to_mat([float(q_delta[i]) for i in range(4)])
+        self.get_logger().info(
+            "/ur5/goal_tcp_pose_r received: "
+            f"dxyz=[{delta_xyz[0]:+.4f}, {delta_xyz[1]:+.4f}, {delta_xyz[2]:+.4f}] "
+            f"dquat=[{q_delta[0]:+.4f}, {q_delta[1]:+.4f}, {q_delta[2]:+.4f}, {q_delta[3]:+.4f}]"
+        )
 
         def worker():
             pose = self.rtde_r.getActualTCPPose()  # [x, y, z, rx, ry, rz]
@@ -737,10 +808,15 @@ class UR5RTDEBridge(Node):
             y_t = y + float(delta_xyz[1])
             z_t = z + float(delta_xyz[2])
 
-            # Compose rotations (left-multiply for base-frame rotation)
+            # Compose rotations. OpenVLA delta EEF datasets often use
+            # R_rel = R_current^-1 * R_next, which should be applied in the
+            # current/tool frame as R_target = R_current * R_delta.
             rv_cur = np.array([rx, ry, rz], dtype=np.float64)
             R_cur = rotvec_to_mat(rv_cur)
-            R_target = R_delta @ R_cur
+            if self.tcp_rel_rotation_frame == "tool":
+                R_target = R_cur @ R_delta
+            else:
+                R_target = R_delta @ R_cur
             rv_target = mat_to_rotvec(R_target)
 
             # Unwrap to avoid discontinuous jumps near ±π
@@ -750,6 +826,10 @@ class UR5RTDEBridge(Node):
                 float(x_t), float(y_t), float(z_t),
                 float(rv_target[0]), float(rv_target[1]), float(rv_target[2]),
             ]
+            self.get_logger().info(
+                "Executing relative moveL target: "
+                f"pos=[{target[0]:+.4f}, {target[1]:+.4f}, {target[2]:+.4f}]"
+            )
             return self.rtde_c.moveL(target, speed=self.speed_l, acceleration=self.accel_l)
 
         self._start_motion(worker, busy_msg="Robot is moving — ignoring /ur5/goal_tcp_pose_r.")

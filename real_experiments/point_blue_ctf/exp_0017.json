@@ -1,0 +1,23 @@
+{
+  "instruction": "Point at the blue cup.",
+  "camera": "front_left15",
+  "serial": "943222070382",
+  "server": "http://127.0.0.1:8788/act",
+  "width": 640,
+  "height": 480,
+  "camera_fps": 30,
+  "rotate_image": 180,
+  "period_s": 0.5,
+  "execute_ros": true,
+  "execute_chunk": true,
+  "chunk_step_s": 0.1,
+  "max_xyz_step": 0.06,
+  "max_rot_step": 0.5,
+  "rotation_mode": "euler_xyz",
+  "run_id": 17,
+  "timestamp": "2026-05-11T10:49:58.864060+00:00",
+  "frame_count": 36,
+  "fps": 10.0,
+  "duration_s": 109.823,
+  "mp4_file": "exp_0017.mp4"
+}

@@ -43,7 +43,7 @@ tmux send-keys -t "${SESSION_NAME}:bridge" \
 
 tmux new-window -t "${SESSION_NAME}" -n camera
 tmux send-keys -t "${SESSION_NAME}:camera" \
-  "${BASE_SETUP} && python -m ur5.cameras.realsense_ros_multi_publisher --camera-map-file ${ROOT_DIR}/camera_ros_map.json --topic-prefix /rs --width 424 --height 240 --fps 15 --strict-profile --no-depth --start-stagger-ms 300" C-m
+  "${BASE_SETUP} && python -m ur5.cameras.realsense_ros_multi_publisher --camera-map-file ${ROOT_DIR}/camera_ros_map.json --topic-prefix /rs --width 640 --height 480 --fps 30 --format-order BGR8,YUYV,RGB8 --strict-profile --no-depth --start-stagger-ms 300" C-m
 
 tmux new-window -t "${SESSION_NAME}" -n web
 tmux send-keys -t "${SESSION_NAME}:web" \
@@ -64,4 +64,3 @@ echo "Task name: ${TASK_NAME}"
 echo "Dataset out dir: ${OUT_DIR}/${TASK_NAME}/episode_xxx/*.pkl"
 echo "Attach: tmux attach -t ${SESSION_NAME}"
 echo "Windows: bridge, camera, web, teleop, record"
-

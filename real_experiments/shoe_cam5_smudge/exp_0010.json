@@ -1,0 +1,23 @@
+{
+  "instruction": "Put the shoe upright.",
+  "camera": "front_right15",
+  "serial": "317622072917",
+  "server": "http://127.0.0.1:8788/act",
+  "width": 640,
+  "height": 480,
+  "camera_fps": 30,
+  "rotate_image": 180,
+  "period_s": 0.5,
+  "execute_ros": true,
+  "execute_chunk": true,
+  "chunk_step_s": 0.1,
+  "max_xyz_step": 0.06,
+  "max_rot_step": 0.5,
+  "rotation_mode": "euler_xyz",
+  "run_id": 10,
+  "timestamp": "2026-05-12T08:01:53.312198+00:00",
+  "frame_count": 6,
+  "fps": 10.0,
+  "duration_s": 32.747,
+  "mp4_file": "exp_0010.mp4"
+}

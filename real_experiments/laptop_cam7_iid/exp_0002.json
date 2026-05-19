@@ -1,0 +1,23 @@
+{
+  "instruction": "Close the laptop.",
+  "camera": "front_right45",
+  "serial": "033422070567",
+  "server": "http://127.0.0.1:8788/act",
+  "width": 640,
+  "height": 480,
+  "camera_fps": 30,
+  "rotate_image": 180,
+  "period_s": 0.5,
+  "execute_ros": true,
+  "execute_chunk": true,
+  "chunk_step_s": 0.1,
+  "max_xyz_step": 0.06,
+  "max_rot_step": 0.5,
+  "rotation_mode": "euler_xyz",
+  "run_id": 2,
+  "timestamp": "2026-05-12T17:44:29.239636+00:00",
+  "frame_count": 43,
+  "fps": 10.0,
+  "duration_s": 145.2,
+  "mp4_file": "exp_0002.mp4"
+}

@@ -20,10 +20,12 @@ from __future__ import annotations
 import argparse
 import glob
 import json
+import os
 import time
 from pathlib import Path
 import sys
 from typing import Optional
+import signal
 
 import numpy as np
 import rclpy
@@ -315,6 +317,12 @@ class GelloRosTeleop(Node):
         self.get_logger().info(
             f"Publishing to {self.joint_topic} @ {self.hz:.1f}Hz (max_joint_step={self.max_joint_step})"
         )
+        # Graceful exit on signals
+        try:
+            signal.signal(signal.SIGINT, self._on_signal)
+            signal.signal(signal.SIGTERM, self._on_signal)
+        except Exception:
+            pass
 
     def _go_observe_before_start(self):
         self.get_logger().info("Sending '/ur5/cmd: go observe' before teleop start.")
@@ -446,6 +454,24 @@ class GelloRosTeleop(Node):
         }
         self._write_calib_db(db)
 
+    # ------------------------------------------------------------------
+    # Graceful shutdown
+    # ------------------------------------------------------------------
+    def _on_signal(self, signum, frame):
+        try:
+            self.get_logger().info(f"Signal received: {signum} — stopping teleop.")
+        except Exception:
+            pass
+        try:
+            self.destroy_node()
+        except Exception:
+            pass
+        try:
+            if rclpy.ok():
+                rclpy.shutdown()
+        except Exception:
+            pass
+        os._exit(0)
 
 def main():
     args = parse_args()

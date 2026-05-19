@@ -55,10 +55,63 @@ def save_frame(
     # Work on a shallow copy so callers don't see in-place key changes.
     obs = dict(obs)
 
+    # --------- Strict validation to ensure image/action alignment on real saved data ----------
+    # 1) Validate action vector
+    if action is None:
+        raise AssertionError("save_frame: action is None")
+    action_arr = np.asarray(action)
+    if action_arr.ndim != 1:
+        action_arr = action_arr.reshape(-1)
+    if action_arr.size < 7:
+        raise AssertionError(f"save_frame: action has invalid size {action_arr.size} (expected >= 7)")
+    if not np.all(np.isfinite(action_arr)):
+        raise AssertionError("save_frame: action contains NaN/Inf")
+
+    # 2) Validate camera images presence and format
+    #    - Accept keys that end with '_rgb' or contain 'rgb'
+    cam_keys = [
+        k for k, v in obs.items()
+        if isinstance(v, np.ndarray)
+        and v.ndim >= 2
+        and (k.endswith("_rgb") or "rgb" in k)
+    ]
+    if len(cam_keys) == 0:
+        raise AssertionError("save_frame: no RGB camera frames found in obs")
+
+    # Optional: enforce expected number of cameras via env
+    try:
+        import os
+        expect_cams = os.environ.get("GELLO_EXPECT_CAMERAS", "")
+        if expect_cams.strip():
+            exp_n = int(expect_cams.strip())
+            if len(cam_keys) != exp_n:
+                raise AssertionError(
+                    f"save_frame: detected {len(cam_keys)} RGB cameras, expected {exp_n}. Keys={sorted(cam_keys)}"
+                )
+    except Exception:
+        # Do not block recording if env parsing fails.
+        pass
+
+    # Per-camera validation: non-empty, uint8, 3-channel (convertible)
+    for k in cam_keys:
+        im = obs[k]
+        if im is None:
+            raise AssertionError(f"save_frame: camera '{k}' frame is None")
+        arr = np.asarray(im)
+        if arr.ndim < 2:
+            raise AssertionError(f"save_frame: camera '{k}' has invalid ndim {arr.ndim}")
+        h, w = arr.shape[0], arr.shape[1]
+        if h <= 0 or w <= 0:
+            raise AssertionError(f"save_frame: camera '{k}' has invalid size {arr.shape}")
+        if arr.ndim == 3 and arr.shape[2] not in (3, 4):
+            raise AssertionError(f"save_frame: camera '{k}' has invalid channels {arr.shape[2]} (expected 3 or 4)")
+        if arr.dtype != np.uint8 and not np.can_cast(arr.dtype, np.uint8):
+            raise AssertionError(f"save_frame: camera '{k}' dtype {arr.dtype} not uint8-castable")
+
     # Optionally rename camera keys to user-defined names (hot-reload on every frame).
     obs = _apply_camera_name_map(folder, obs)
 
-    obs["control"] = action  # add action to obs
+    obs["control"] = action_arr  # add action to obs
 
     # make folder if it doesn't exist
     folder.mkdir(exist_ok=True, parents=True)

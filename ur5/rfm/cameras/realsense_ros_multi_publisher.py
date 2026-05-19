@@ -64,6 +64,8 @@ class Args:
     start_retry_s: float = 2.0
     # Optional allowlist of camera names (e.g., "cam0,cam6,cam7") for debugging.
     only: str = ""
+    # Global color format preference. BGR8 is highest-quality raw color for OpenCV/ROS consumers.
+    format_order: str = "BGR8,YUYV,RGB8"
     # Special handling for problematic cameras (comma-separated names)
     special_cams: str = ""
     # Special format order for those cameras (comma-separated among: YUYV,MJPEG,RGB8,BGR8)
@@ -88,6 +90,7 @@ class _CameraWorker:
         enable_depth: bool,
         strict_profile: bool,
         start_retry_s: float,
+        format_order: Optional[List[str]] = None,
         special_set: Optional[set] = None,
         special_format_order: Optional[List[str]] = None,
         special_timeout_ms: Optional[int] = None,
@@ -110,6 +113,7 @@ class _CameraWorker:
         self.special_timeout_ms = int(special_timeout_ms or 8000)
         self.special_backoff_seq = list(special_backoff_seq or [1.0, 2.0, 4.0, 8.0])
         self._special_backoff_idx = 0
+        self.format_order = list(format_order or [])
         self.special_format_order = list(special_format_order or [])
 
         self.pub_rgb = node.create_publisher(
@@ -242,12 +246,17 @@ class _CameraWorker:
                                 if v is not None:
                                     fmt_order_list.append((n.upper(), v))
                         else:
-                            # Default: YUYV -> MJPEG -> RGB8
-                            fmt_order_list = [
-                                ("YUYV", rs.format.yuyv),
-                                ("MJPEG", rs.format.mjpeg),
-                                ("RGB8", rs.format.rgb8),
-                            ]
+                            fmt_order_list = []
+                            for n in self.format_order:
+                                v = _fmt_name_to_val(n)
+                                if v is not None:
+                                    fmt_order_list.append((n.upper(), v))
+                            if not fmt_order_list:
+                                fmt_order_list = [
+                                    ("BGR8", rs.format.bgr8),
+                                    ("YUYV", rs.format.yuyv),
+                                    ("RGB8", rs.format.rgb8),
+                                ]
                         fmt_order: List[Tuple[str, int]] = fmt_order_list
                         last_fmt_err: Optional[Exception] = None
                         for fmt_name, fmt_val in fmt_order:
@@ -587,6 +596,7 @@ class RealSenseMultiPublisher(Node):
             self.get_logger().info(f"Filtering cameras (--only): {only} -> n={len(cams)}")
 
         # Parse special cams/options
+        format_order = [s.strip() for s in str(args.format_order).split(",") if s.strip()]
         special_set = set([s.strip() for s in str(args.special_cams).split(",") if s.strip()])
         special_format_order = [s.strip() for s in str(args.special_format_order).split(",") if s.strip()]
         try:
@@ -607,6 +617,7 @@ class RealSenseMultiPublisher(Node):
                 enable_depth=args.enable_depth,
                 strict_profile=args.strict_profile,
                 start_retry_s=args.start_retry_s,
+                format_order=format_order,
                 special_set=special_set,
                 special_format_order=special_format_order,
                 special_timeout_ms=args.special_timeout_ms,
@@ -635,6 +646,7 @@ def main():
     p.add_argument("--no-depth", action="store_true", default=False)
     p.add_argument("--strict-profile", action="store_true", default=Args.strict_profile)
     p.add_argument("--allow-fallback", action="store_true", default=False)
+    p.add_argument("--format-order", default=Args.format_order)
     # Special handling CLI
     p.add_argument("--special-cams", default=Args.special_cams)
     p.add_argument("--special-format-order", default=Args.special_format_order)
@@ -656,6 +668,7 @@ def main():
         start_stagger_ms=int(args_ns.start_stagger_ms),
         start_retry_s=float(args_ns.start_retry_s),
         only=str(args_ns.only),
+        format_order=str(args_ns.format_order),
         special_cams=str(args_ns.special_cams),
         special_format_order=str(args_ns.special_format_order),
         special_timeout_ms=int(args_ns.special_timeout_ms),
@@ -676,4 +689,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

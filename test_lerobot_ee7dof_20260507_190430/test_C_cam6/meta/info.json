@@ -1,0 +1,133 @@
+{
+  "codebase_version": "v3.0",
+  "robot_type": "ur5",
+  "total_episodes": 11,
+  "total_frames": 3199,
+  "total_tasks": 1,
+  "chunks_size": 1000,
+  "data_files_size_in_mb": 100,
+  "video_files_size_in_mb": 200,
+  "fps": 15,
+  "splits": {
+    "train": "0:11"
+  },
+  "data_path": "data/chunk-{chunk_index:03d}/file-{file_index:03d}.parquet",
+  "video_path": "videos/{video_key}/chunk-{chunk_index:03d}/file-{file_index:03d}.mp4",
+  "features": {
+    "timestamp": {
+      "dtype": "float32",
+      "shape": [
+        1
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "frame_index": {
+      "dtype": "int64",
+      "shape": [
+        1
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "episode_index": {
+      "dtype": "int64",
+      "shape": [
+        1
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "index": {
+      "dtype": "int64",
+      "shape": [
+        1
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "task_index": {
+      "dtype": "int64",
+      "shape": [
+        1
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "action": {
+      "dtype": "float32",
+      "shape": [
+        7
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "observation.state": {
+      "dtype": "float32",
+      "shape": [
+        7
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "observation.velocity": {
+      "dtype": "float32",
+      "shape": [
+        7
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "observation.ee_pos_quat": {
+      "dtype": "float32",
+      "shape": [
+        7
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "observation.gripper_position": {
+      "dtype": "float32",
+      "shape": [
+        1
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "source_pkl_filename": {
+      "dtype": "string",
+      "shape": [
+        1
+      ],
+      "names": null,
+      "fps": 15
+    },
+    "observation.images.cam6": {
+      "dtype": "video",
+      "shape": [
+        480,
+        640,
+        3
+      ],
+      "names": [
+        "height",
+        "width",
+        "channel"
+      ]
+    }
+  },
+  "conversion": {
+    "source": "raw_episode_pkl_mp4",
+    "source_root": "/home/lcw/ur5_lerobot/test/test_C_cam6",
+    "output_root": "/home/lcw/ur5_lerobot/test_lerobot_ee7dof_20260507_190430/test_C_cam6",
+    "source_cameras": [
+      "front_center"
+    ],
+    "video_keys": [
+      "cam6"
+    ],
+    "action_gripper_source": "gripper_position",
+    "action_layout": "ee_pos_quat xyz + quat_to_rotvec + gripper_position[0]",
+    "state_action": "ee_gripper_7dof"
+  }
+}

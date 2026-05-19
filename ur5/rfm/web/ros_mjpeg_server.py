@@ -49,9 +49,10 @@ class _FrameStore:
 
 
 class RosImageCollector(Node):
-    def __init__(self, camera_names, topic_prefix: str, store: _FrameStore):
+    def __init__(self, camera_names, topic_prefix: str, store: _FrameStore, rotate_180: bool = False):
         super().__init__("ur5_ros_mjpeg_collector")
         self.store = store
+        self._rotate_180 = bool(rotate_180)
         prefix = topic_prefix.rstrip("/")
         for name in camera_names:
             topic = f"{prefix}/{name}/color/image_raw"
@@ -61,6 +62,9 @@ class RosImageCollector(Node):
     def _on(self, name: str, msg: Image):
         try:
             rgb = _img_to_rgb_np(msg)
+            if self._rotate_180:
+                # Fast 180° rotation: reverse rows and cols
+                rgb = rgb[::-1, ::-1]
             self.store.set(name, rgb)
         except Exception:
             # Keep server alive even if one message is weird
@@ -116,13 +120,14 @@ def main():
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--jpeg-quality", type=int, default=80)
     ap.add_argument("--max-fps", type=float, default=15.0)
+    ap.add_argument("--rotate-180", action="store_true", default=False, help="Rotate RGB frames by 180 degrees before serving")
     args = ap.parse_args()
 
     camera_names = _load_camera_names(args.camera_map_file)
     store = _FrameStore()
 
     rclpy.init()
-    node = RosImageCollector(camera_names, args.topic_prefix, store)
+    node = RosImageCollector(camera_names, args.topic_prefix, store, rotate_180=bool(args.rotate_180))
 
     # Spin ROS in background
     spin_thread = threading.Thread(target=rclpy.spin, args=(node,), daemon=True)

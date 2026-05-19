@@ -1,0 +1,23 @@
+{
+  "instruction": "Pull out the tissue.",
+  "camera": "front_right30",
+  "serial": "843112073636",
+  "server": "http://127.0.0.1:8788/act",
+  "width": 640,
+  "height": 480,
+  "camera_fps": 30,
+  "rotate_image": 180,
+  "period_s": 0.5,
+  "execute_ros": true,
+  "execute_chunk": true,
+  "chunk_step_s": 0.1,
+  "max_xyz_step": 0.06,
+  "max_rot_step": 0.5,
+  "rotation_mode": "euler_xyz",
+  "run_id": 2,
+  "timestamp": "2026-05-13T06:14:52.032279+00:00",
+  "frame_count": 13,
+  "fps": 10.0,
+  "duration_s": 37.383,
+  "mp4_file": "exp_0002.mp4"
+}
